@@ -1,0 +1,865 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Lawn Transformation — H&H Cut Grass 3D Asset</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    :root {
+      --brand-green: #2D5A27;
+      --brand-gold: #C8A951;
+      --bg-dark: #0a0f0a;
+    }
+
+    html { scroll-behavior: smooth; }
+
+    body {
+      background: var(--bg-dark);
+      color: #fff;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      overflow-x: hidden;
+    }
+
+    /* --- Loading Screen --- */
+    .loader {
+      position: fixed;
+      inset: 0;
+      z-index: 1000;
+      background: var(--bg-dark);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-direction: column;
+      gap: 20px;
+      transition: opacity 0.8s ease, visibility 0.8s ease;
+    }
+    .loader.hidden {
+      opacity: 0;
+      visibility: hidden;
+      pointer-events: none;
+    }
+    .loader__text {
+      font-size: 14px;
+      letter-spacing: 4px;
+      text-transform: uppercase;
+      color: rgba(255,255,255,0.5);
+    }
+    .loader__bar {
+      width: 200px;
+      height: 2px;
+      background: rgba(255,255,255,0.1);
+      border-radius: 2px;
+      overflow: hidden;
+    }
+    .loader__fill {
+      height: 100%;
+      width: 0%;
+      background: var(--brand-gold);
+      border-radius: 2px;
+      transition: width 0.3s ease;
+    }
+
+    /* --- Canvas --- */
+    #lawn-canvas {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 1;
+    }
+
+    /* --- Scroll Content Layer --- */
+    .scroll-content {
+      position: relative;
+      z-index: 2;
+      pointer-events: none;
+    }
+
+    .scroll-spacer {
+      height: 100vh;
+    }
+
+    /* --- Hero overlay --- */
+    .hero-overlay {
+      height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-direction: column;
+      text-align: center;
+      gap: 16px;
+      padding: 0 24px;
+    }
+
+    .hero-overlay__label {
+      font-size: 12px;
+      letter-spacing: 5px;
+      text-transform: uppercase;
+      color: var(--brand-gold);
+      opacity: 0.8;
+    }
+
+    .hero-overlay h1 {
+      font-family: 'Plus Jakarta Sans', sans-serif;
+      font-size: clamp(2.5rem, 7vw, 5rem);
+      font-weight: 800;
+      line-height: 1.1;
+      background: linear-gradient(135deg, #fff 0%, rgba(255,255,255,0.7) 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+    }
+
+    .hero-overlay p {
+      font-size: clamp(1rem, 2vw, 1.25rem);
+      color: rgba(255,255,255,0.5);
+      max-width: 500px;
+    }
+
+    /* --- Progress Indicator --- */
+    .scroll-indicator {
+      position: fixed;
+      bottom: 40px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 10;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 12px;
+      opacity: 1;
+      transition: opacity 0.5s ease;
+    }
+    .scroll-indicator.hidden { opacity: 0; }
+    .scroll-indicator__text {
+      font-size: 11px;
+      letter-spacing: 3px;
+      text-transform: uppercase;
+      color: rgba(255,255,255,0.4);
+    }
+    .scroll-indicator__arrow {
+      width: 20px;
+      height: 20px;
+      border-right: 1.5px solid rgba(255,255,255,0.3);
+      border-bottom: 1.5px solid rgba(255,255,255,0.3);
+      transform: rotate(45deg);
+      animation: bounce 2s infinite;
+    }
+    @keyframes bounce {
+      0%, 100% { transform: rotate(45deg) translateY(0); }
+      50% { transform: rotate(45deg) translateY(6px); }
+    }
+
+    /* --- Status Display --- */
+    .status-display {
+      position: fixed;
+      top: 40px;
+      right: 40px;
+      z-index: 10;
+      text-align: right;
+    }
+    .status-display__state {
+      font-family: 'Plus Jakarta Sans', sans-serif;
+      font-size: clamp(1rem, 2.5vw, 1.5rem);
+      font-weight: 700;
+      transition: color 0.5s ease;
+    }
+    .status-display__progress {
+      font-size: 11px;
+      letter-spacing: 3px;
+      text-transform: uppercase;
+      color: rgba(255,255,255,0.3);
+      margin-top: 4px;
+    }
+
+    /* --- Reduced Motion --- */
+    @media (prefers-reduced-motion: reduce) {
+      .scroll-indicator__arrow { animation: none; }
+      #lawn-canvas { display: none; }
+      .hero-overlay h1 {
+        -webkit-text-fill-color: #fff;
+        background: none;
+      }
+      body {
+        background: linear-gradient(to bottom, #1a3318, #2D5A27, #4a8c3f);
+      }
+    }
+  </style>
+
+  <!-- Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500&family=Plus+Jakarta+Sans:wght@700;800&display=swap" rel="stylesheet">
+</head>
+<body>
+
+  <!-- Loading Screen -->
+  <div class="loader" id="loader">
+    <div class="loader__text">Growing your lawn</div>
+    <div class="loader__bar">
+      <div class="loader__fill" id="loader-fill"></div>
+    </div>
+  </div>
+
+  <!-- 3D Canvas -->
+  <canvas id="lawn-canvas"></canvas>
+
+  <!-- Scroll Content -->
+  <div class="scroll-content">
+    <!-- Initial view spacer -->
+    <div class="hero-overlay">
+      <div class="hero-overlay__label">H&H Cut Grass</div>
+      <h1>From Overgrown<br>to Outstanding</h1>
+      <p>Scroll down to watch the transformation</p>
+    </div>
+
+    <!-- Scroll driving space (5x viewport for smooth animation) -->
+    <div class="scroll-spacer" style="height: 400vh;"></div>
+
+    <!-- End state -->
+    <div class="hero-overlay">
+      <div class="hero-overlay__label">The H&H Difference</div>
+      <h1>Your Lawn.<br>Our Pride.</h1>
+      <p>Premium lawn care for Hot Springs, AR</p>
+    </div>
+  </div>
+
+  <!-- Scroll Indicator -->
+  <div class="scroll-indicator" id="scroll-indicator">
+    <div class="scroll-indicator__text">Scroll to mow</div>
+    <div class="scroll-indicator__arrow"></div>
+  </div>
+
+  <!-- Status Display -->
+  <div class="status-display">
+    <div class="status-display__state" id="status-state">Overgrown</div>
+    <div class="status-display__progress" id="status-progress">0% complete</div>
+  </div>
+
+  <!-- Three.js -->
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://unpkg.com/three@0.162.0/build/three.module.js",
+      "three/addons/": "https://unpkg.com/three@0.162.0/examples/jsm/"
+    }
+  }
+  </script>
+
+  <script type="module">
+    import * as THREE from 'three';
+
+    // ============================================
+    // CONFIG
+    // ============================================
+    const CONFIG = {
+      // Grass
+      bladeCount: 80000,
+      bladeWidth: 0.04,
+      bladeMaxHeight: 2.8,     // Overgrown height
+      bladeMinHeight: 0.25,    // Freshly cut height
+      fieldSize: 20,
+
+      // Colors — brand-matched
+      overgrown: {
+        base: new THREE.Color(0x1a3318),
+        mid: new THREE.Color(0x2d5a27),
+        tip: new THREE.Color(0x6b8f3a),
+        dead: new THREE.Color(0x8b7355),
+      },
+      cut: {
+        base: new THREE.Color(0x1e5c1e),
+        mid: new THREE.Color(0x2d8c2d),
+        tip: new THREE.Color(0x4aba4a),
+        stripe: new THREE.Color(0x3da03d),
+      },
+
+      // Camera
+      cameraHeight: 3.5,
+      cameraDistance: 8,
+
+      // Wind
+      windStrengthOvergrown: 0.15,
+      windStrengthCut: 0.03,
+
+      // Particles (clippings)
+      particleCount: 500,
+    };
+
+    // ============================================
+    // SCENE SETUP
+    // ============================================
+    const canvas = document.getElementById('lawn-canvas');
+    const renderer = new THREE.WebGLRenderer({
+      canvas,
+      antialias: true,
+      alpha: false,
+      powerPreference: 'high-performance'
+    });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.2;
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x87CEEB);
+    scene.fog = new THREE.FogExp2(0x88aa88, 0.015);
+
+    const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 100);
+    camera.position.set(0, CONFIG.cameraHeight, CONFIG.cameraDistance);
+    camera.lookAt(0, 0.5, 0);
+
+    // ============================================
+    // LIGHTING
+    // ============================================
+    const ambientLight = new THREE.AmbientLight(0x88aaff, 0.4);
+    scene.add(ambientLight);
+
+    const sunLight = new THREE.DirectionalLight(0xfff4e0, 1.8);
+    sunLight.position.set(8, 12, 5);
+    sunLight.castShadow = true;
+    sunLight.shadow.mapSize.set(1024, 1024);
+    sunLight.shadow.camera.near = 0.5;
+    sunLight.shadow.camera.far = 30;
+    sunLight.shadow.camera.left = -12;
+    sunLight.shadow.camera.right = 12;
+    sunLight.shadow.camera.top = 12;
+    sunLight.shadow.camera.bottom = -12;
+    sunLight.shadow.bias = -0.001;
+    scene.add(sunLight);
+
+    const fillLight = new THREE.DirectionalLight(0xaaccff, 0.3);
+    fillLight.position.set(-5, 4, -3);
+    scene.add(fillLight);
+
+    const rimLight = new THREE.DirectionalLight(0xffe8cc, 0.5);
+    rimLight.position.set(0, 2, -8);
+    scene.add(rimLight);
+
+    // ============================================
+    // GROUND PLANE
+    // ============================================
+    const groundGeo = new THREE.PlaneGeometry(40, 40, 1, 1);
+    const groundMat = new THREE.MeshStandardMaterial({
+      color: 0x1a2e10,
+      roughness: 0.95,
+      metalness: 0.0
+    });
+    const ground = new THREE.Mesh(groundGeo, groundMat);
+    ground.rotation.x = -Math.PI / 2;
+    ground.position.y = -0.02;
+    ground.receiveShadow = true;
+    scene.add(ground);
+
+    // ============================================
+    // SKY GRADIENT
+    // ============================================
+    const skyGeo = new THREE.SphereGeometry(50, 16, 16);
+    const skyMat = new THREE.ShaderMaterial({
+      side: THREE.BackSide,
+      uniforms: {
+        uProgress: { value: 0.0 },
+        uTopColor: { value: new THREE.Color(0x4488cc) },
+        uBottomColor: { value: new THREE.Color(0xccddaa) },
+      },
+      vertexShader: `
+        varying vec3 vWorldPos;
+        void main() {
+          vWorldPos = (modelMatrix * vec4(position, 1.0)).xyz;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }
+      `,
+      fragmentShader: `
+        uniform vec3 uTopColor;
+        uniform vec3 uBottomColor;
+        uniform float uProgress;
+        varying vec3 vWorldPos;
+        void main() {
+          float h = normalize(vWorldPos).y;
+          float t = smoothstep(-0.1, 0.5, h);
+          // Brighten sky as lawn gets cut (sunny day feeling)
+          vec3 top = mix(uTopColor, vec3(0.35, 0.6, 0.9), uProgress * 0.3);
+          vec3 bottom = mix(uBottomColor, vec3(0.7, 0.85, 0.6), uProgress * 0.3);
+          gl_FragColor = vec4(mix(bottom, top, t), 1.0);
+        }
+      `
+    });
+    const sky = new THREE.Mesh(skyGeo, skyMat);
+    scene.add(sky);
+
+    // ============================================
+    // GRASS BLADE SHADER MATERIAL
+    // ============================================
+    const grassVertexShader = `
+      precision highp float;
+
+      attribute vec3 offset;       // x, z position + random seed
+      attribute float bladePhase;  // random phase for wind
+      attribute float bladeHeight; // individual height multiplier
+      attribute float bladeLean;   // how much it leans (overgrown = more lean)
+
+      uniform float uTime;
+      uniform float uProgress;     // 0 = overgrown, 1 = freshly cut
+      uniform float uWindStrength;
+      uniform float uMaxHeight;
+      uniform float uMinHeight;
+
+      varying float vHeight;       // 0 at base, 1 at tip
+      varying float vProgress;
+      varying float vStripePos;    // for mowing stripe pattern
+      varying float vRandom;
+
+      void main() {
+        vProgress = uProgress;
+        vRandom = offset.z;
+
+        // Current blade height based on progress
+        float heightMult = bladeHeight;
+        float currentMaxH = mix(uMaxHeight * heightMult, uMinHeight * (0.8 + heightMult * 0.4), uProgress);
+
+        // Height along blade (0 = base, 1 = tip)
+        vHeight = position.y;
+
+        // Actual world Y position
+        float worldY = position.y * currentMaxH;
+
+        // Lean — overgrown grass leans more
+        float currentLean = mix(bladeLean * 0.6, 0.02, uProgress);
+
+        // Wind animation — stronger when overgrown
+        float windStr = mix(uWindStrength * (0.5 + bladeLean), uWindStrength * 0.15, uProgress);
+        float wind = sin(uTime * 1.5 + offset.x * 0.5 + bladePhase) * windStr * vHeight;
+        float windZ = cos(uTime * 1.2 + offset.y * 0.3 + bladePhase * 0.7) * windStr * 0.5 * vHeight;
+
+        // Curl at tip for overgrown look
+        float curl = (1.0 - uProgress) * sin(vHeight * 3.14) * bladeLean * 0.4;
+
+        // Position
+        vec3 pos = position;
+        pos.y = worldY;
+        pos.x = pos.x + offset.x + (currentLean + wind + curl) * vHeight * vHeight;
+        pos.z = pos.z + offset.y + windZ * vHeight * vHeight;
+
+        // Mowing stripe position (z-based striping pattern)
+        vStripePos = sin(offset.y * 2.5) * 0.5 + 0.5;
+
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(pos, 1.0);
+      }
+    `;
+
+    const grassFragmentShader = `
+      precision highp float;
+
+      uniform float uProgress;
+      uniform vec3 uOvergrownBase;
+      uniform vec3 uOvergrownMid;
+      uniform vec3 uOvergrownTip;
+      uniform vec3 uOvergrownDead;
+      uniform vec3 uCutBase;
+      uniform vec3 uCutMid;
+      uniform vec3 uCutTip;
+      uniform vec3 uCutStripe;
+
+      varying float vHeight;
+      varying float vProgress;
+      varying float vStripePos;
+      varying float vRandom;
+
+      void main() {
+        // Overgrown colors (mix in dead/brown patches)
+        float deadMix = smoothstep(0.3, 0.7, vRandom) * 0.3;
+        vec3 overgrownColor = mix(
+          mix(uOvergrownBase, uOvergrownMid, smoothstep(0.0, 0.5, vHeight)),
+          uOvergrownTip,
+          smoothstep(0.5, 1.0, vHeight)
+        );
+        overgrownColor = mix(overgrownColor, uOvergrownDead, deadMix * (1.0 - vProgress));
+
+        // Cut colors (with mowing stripes)
+        vec3 cutColor = mix(
+          mix(uCutBase, uCutMid, smoothstep(0.0, 0.5, vHeight)),
+          uCutTip,
+          smoothstep(0.5, 1.0, vHeight)
+        );
+        // Mowing stripe effect — alternating slightly different greens
+        float stripe = smoothstep(0.45, 0.55, vStripePos);
+        cutColor = mix(cutColor, uCutStripe, stripe * 0.2 * vProgress);
+
+        // Final color blend
+        vec3 finalColor = mix(overgrownColor, cutColor, uProgress);
+
+        // Slight AO at base
+        float ao = smoothstep(0.0, 0.15, vHeight);
+        finalColor *= mix(0.5, 1.0, ao);
+
+        // Subtle tip highlight (subsurface scattering fake)
+        float tipHighlight = smoothstep(0.7, 1.0, vHeight) * 0.15;
+        finalColor += tipHighlight * vec3(0.3, 0.5, 0.1);
+
+        gl_FragColor = vec4(finalColor, 1.0);
+      }
+    `;
+
+    // ============================================
+    // CREATE INSTANCED GRASS
+    // ============================================
+    function createGrass() {
+      const count = CONFIG.bladeCount;
+
+      // Single blade geometry — tapered quad
+      const bladeGeo = new THREE.BufferGeometry();
+      const w = CONFIG.bladeWidth;
+      const vertices = new Float32Array([
+        -w / 2, 0, 0,   // bottom-left
+         w / 2, 0, 0,   // bottom-right
+        -w / 4, 0.5, 0, // mid-left
+         w / 4, 0.5, 0, // mid-right
+         0, 1.0, 0,     // tip
+      ]);
+      const indices = [0, 1, 2, 1, 3, 2, 2, 3, 4];
+      bladeGeo.setAttribute('position', new THREE.BufferAttribute(vertices, 3));
+      bladeGeo.setIndex(indices);
+
+      // Instance attributes
+      const offsets = new Float32Array(count * 3);
+      const phases = new Float32Array(count);
+      const heights = new Float32Array(count);
+      const leans = new Float32Array(count);
+
+      const halfField = CONFIG.fieldSize / 2;
+
+      for (let i = 0; i < count; i++) {
+        // Distribute in a disc/field pattern
+        const angle = Math.random() * Math.PI * 2;
+        const radius = Math.sqrt(Math.random()) * halfField;
+        offsets[i * 3] = Math.cos(angle) * radius;          // x
+        offsets[i * 3 + 1] = Math.sin(angle) * radius;      // z (stored as y in attribute)
+        offsets[i * 3 + 2] = Math.random();                  // random seed
+
+        phases[i] = Math.random() * Math.PI * 2;
+        heights[i] = 0.5 + Math.random() * 0.5;             // 0.5 - 1.0 height multiplier
+        leans[i] = Math.random() * 0.8 + 0.2;               // lean amount
+      }
+
+      const instancedGeo = new THREE.InstancedBufferGeometry();
+      instancedGeo.index = bladeGeo.index;
+      instancedGeo.attributes.position = bladeGeo.attributes.position;
+
+      instancedGeo.setAttribute('offset', new THREE.InstancedBufferAttribute(offsets, 3));
+      instancedGeo.setAttribute('bladePhase', new THREE.InstancedBufferAttribute(phases, 1));
+      instancedGeo.setAttribute('bladeHeight', new THREE.InstancedBufferAttribute(heights, 1));
+      instancedGeo.setAttribute('bladeLean', new THREE.InstancedBufferAttribute(leans, 1));
+
+      const grassMat = new THREE.ShaderMaterial({
+        vertexShader: grassVertexShader,
+        fragmentShader: grassFragmentShader,
+        side: THREE.DoubleSide,
+        uniforms: {
+          uTime: { value: 0 },
+          uProgress: { value: 0 },
+          uWindStrength: { value: CONFIG.windStrengthOvergrown },
+          uMaxHeight: { value: CONFIG.bladeMaxHeight },
+          uMinHeight: { value: CONFIG.bladeMinHeight },
+          uOvergrownBase: { value: CONFIG.overgrown.base },
+          uOvergrownMid: { value: CONFIG.overgrown.mid },
+          uOvergrownTip: { value: CONFIG.overgrown.tip },
+          uOvergrownDead: { value: CONFIG.overgrown.dead },
+          uCutBase: { value: CONFIG.cut.base },
+          uCutMid: { value: CONFIG.cut.mid },
+          uCutTip: { value: CONFIG.cut.tip },
+          uCutStripe: { value: CONFIG.cut.stripe },
+        }
+      });
+
+      const grassMesh = new THREE.Mesh(instancedGeo, grassMat);
+      grassMesh.frustumCulled = false;
+      scene.add(grassMesh);
+
+      return grassMat;
+    }
+
+    // ============================================
+    // GRASS CLIPPING PARTICLES
+    // ============================================
+    function createClippings() {
+      const count = CONFIG.particleCount;
+      const geo = new THREE.BufferGeometry();
+      const positions = new Float32Array(count * 3);
+      const velocities = new Float32Array(count * 3);
+      const lifetimes = new Float32Array(count);
+      const sizes = new Float32Array(count);
+
+      for (let i = 0; i < count; i++) {
+        resetParticle(i, positions, velocities, lifetimes, sizes);
+      }
+
+      geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+      geo.setAttribute('size', new THREE.BufferAttribute(sizes, 1));
+
+      const mat = new THREE.PointsMaterial({
+        color: 0x4a7a2a,
+        size: 0.06,
+        transparent: true,
+        opacity: 0,
+        depthWrite: false,
+        sizeAttenuation: true
+      });
+
+      const points = new THREE.Points(geo, mat);
+      scene.add(points);
+
+      return { geo, mat, positions, velocities, lifetimes, sizes };
+    }
+
+    function resetParticle(i, positions, velocities, lifetimes, sizes) {
+      const halfField = CONFIG.fieldSize / 2;
+      positions[i * 3] = (Math.random() - 0.5) * halfField * 2;
+      positions[i * 3 + 1] = Math.random() * 0.5 + 0.2;
+      positions[i * 3 + 2] = (Math.random() - 0.5) * halfField * 2;
+
+      velocities[i * 3] = (Math.random() - 0.5) * 0.02;
+      velocities[i * 3 + 1] = Math.random() * 0.01 + 0.005;
+      velocities[i * 3 + 2] = (Math.random() - 0.5) * 0.02;
+
+      lifetimes[i] = Math.random();
+      sizes[i] = Math.random() * 0.04 + 0.02;
+    }
+
+    // ============================================
+    // DANDELIONS / WEEDS (overgrown details)
+    // ============================================
+    function createWeeds() {
+      const weedGroup = new THREE.Group();
+
+      // Simple weed stems with puffballs
+      const weedCount = 40;
+      for (let i = 0; i < weedCount; i++) {
+        const halfField = CONFIG.fieldSize / 2;
+        const x = (Math.random() - 0.5) * halfField * 1.5;
+        const z = (Math.random() - 0.5) * halfField * 1.5;
+        const height = 1.5 + Math.random() * 2;
+
+        // Stem
+        const stemGeo = new THREE.CylinderGeometry(0.008, 0.015, height, 3, 4);
+        const stemMat = new THREE.MeshStandardMaterial({ color: 0x3a5520, roughness: 0.8 });
+        const stem = new THREE.Mesh(stemGeo, stemMat);
+        stem.position.set(x, height / 2, z);
+
+        // Slight random lean
+        stem.rotation.x = (Math.random() - 0.5) * 0.3;
+        stem.rotation.z = (Math.random() - 0.5) * 0.3;
+
+        // Dandelion puffball at top
+        const puffGeo = new THREE.SphereGeometry(0.08 + Math.random() * 0.06, 6, 6);
+        const puffMat = new THREE.MeshStandardMaterial({
+          color: Math.random() > 0.5 ? 0xf5f0d0 : 0xffdd44,
+          roughness: 0.6,
+          emissive: 0x222200,
+          emissiveIntensity: 0.1
+        });
+        const puff = new THREE.Mesh(puffGeo, puffMat);
+        puff.position.set(x, height, z);
+
+        weedGroup.add(stem);
+        weedGroup.add(puff);
+      }
+
+      scene.add(weedGroup);
+      return weedGroup;
+    }
+
+    // ============================================
+    // INITIALIZE
+    // ============================================
+    const grassMaterial = createGrass();
+    const clippings = createClippings();
+    const weedGroup = createWeeds();
+
+    // ============================================
+    // SCROLL PROGRESS
+    // ============================================
+    let scrollProgress = 0;
+    let targetProgress = 0;
+    let lastScrollY = 0;
+    let isScrolling = false;
+
+    function updateScrollProgress() {
+      const scrollHeight = document.documentElement.scrollHeight - window.innerHeight;
+      targetProgress = Math.max(0, Math.min(1, window.scrollY / scrollHeight));
+    }
+
+    window.addEventListener('scroll', () => {
+      updateScrollProgress();
+      isScrolling = true;
+    }, { passive: true });
+
+    // ============================================
+    // UI UPDATES
+    // ============================================
+    const statusState = document.getElementById('status-state');
+    const statusProgress = document.getElementById('status-progress');
+    const scrollIndicator = document.getElementById('scroll-indicator');
+
+    function updateUI(progress) {
+      // Status text
+      const pct = Math.round(progress * 100);
+      statusProgress.textContent = `${pct}% complete`;
+
+      if (progress < 0.15) {
+        statusState.textContent = 'Overgrown';
+        statusState.style.color = '#8b7355';
+      } else if (progress < 0.4) {
+        statusState.textContent = 'Starting to mow...';
+        statusState.style.color = '#6b8f3a';
+      } else if (progress < 0.7) {
+        statusState.textContent = 'Looking better';
+        statusState.style.color = '#4a8c3f';
+      } else if (progress < 0.95) {
+        statusState.textContent = 'Almost there';
+        statusState.style.color = '#3da03d';
+      } else {
+        statusState.textContent = 'Pristine';
+        statusState.style.color = '#C8A951';
+      }
+
+      // Hide scroll indicator after scrolling starts
+      if (progress > 0.05) {
+        scrollIndicator.classList.add('hidden');
+      } else {
+        scrollIndicator.classList.remove('hidden');
+      }
+    }
+
+    // ============================================
+    // ANIMATION LOOP
+    // ============================================
+    const clock = new THREE.Clock();
+    let frameCount = 0;
+
+    function animate() {
+      requestAnimationFrame(animate);
+
+      const elapsed = clock.getElapsedTime();
+      const delta = clock.getDelta();
+      frameCount++;
+
+      // Smooth scroll progress
+      scrollProgress += (targetProgress - scrollProgress) * 0.05;
+
+      // Update grass uniforms
+      grassMaterial.uniforms.uTime.value = elapsed;
+      grassMaterial.uniforms.uProgress.value = scrollProgress;
+      grassMaterial.uniforms.uWindStrength.value = THREE.MathUtils.lerp(
+        CONFIG.windStrengthOvergrown,
+        CONFIG.windStrengthCut,
+        scrollProgress
+      );
+
+      // Update sky
+      skyMat.uniforms.uProgress.value = scrollProgress;
+
+      // Fade out weeds as lawn gets cut
+      weedGroup.children.forEach(child => {
+        const scale = Math.max(0, 1 - scrollProgress * 2.5);
+        child.scale.setScalar(scale);
+        if (child.material) child.material.opacity = scale;
+      });
+
+      // Grass clippings — active during mid-transition
+      const clippingActivity = Math.sin(scrollProgress * Math.PI); // peaks at 0.5
+      clippings.mat.opacity = clippingActivity * 0.6;
+
+      if (clippingActivity > 0.05) {
+        const pos = clippings.positions;
+        const vel = clippings.velocities;
+        const life = clippings.lifetimes;
+
+        for (let i = 0; i < CONFIG.particleCount; i++) {
+          life[i] -= 0.005;
+          if (life[i] <= 0) {
+            resetParticle(i, pos, vel, life, clippings.sizes);
+          }
+
+          pos[i * 3] += vel[i * 3];
+          pos[i * 3 + 1] += vel[i * 3 + 1] - 0.001; // gravity
+          pos[i * 3 + 2] += vel[i * 3 + 2];
+
+          // Wind drift
+          pos[i * 3] += Math.sin(elapsed + i) * 0.001;
+        }
+        clippings.geo.attributes.position.needsUpdate = true;
+      }
+
+      // Ground color — gets richer as lawn is cut
+      ground.material.color.lerpColors(
+        new THREE.Color(0x1a2e10),
+        new THREE.Color(0x1e3a15),
+        scrollProgress
+      );
+
+      // Fog density — clearer when cut (cleaner feel)
+      scene.fog.density = THREE.MathUtils.lerp(0.018, 0.008, scrollProgress);
+
+      // Camera gentle drift
+      camera.position.x = Math.sin(elapsed * 0.1) * 0.3;
+      camera.position.y = THREE.MathUtils.lerp(CONFIG.cameraHeight, CONFIG.cameraHeight - 1.2, scrollProgress);
+      camera.lookAt(0, THREE.MathUtils.lerp(1.0, 0.2, scrollProgress), 0);
+
+      // Sun intensity — brighter when cut (beautiful day reveal)
+      sunLight.intensity = THREE.MathUtils.lerp(1.5, 2.5, scrollProgress);
+
+      // UI
+      if (frameCount % 3 === 0) {
+        updateUI(scrollProgress);
+      }
+
+      renderer.render(scene, camera);
+    }
+
+    // ============================================
+    // RESIZE
+    // ============================================
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    // ============================================
+    // LOADING
+    // ============================================
+    const loaderFill = document.getElementById('loader-fill');
+    const loader = document.getElementById('loader');
+
+    // Simulate load progress (Three.js is already loaded at this point)
+    let loadProgress = 0;
+    const loadInterval = setInterval(() => {
+      loadProgress += Math.random() * 30 + 10;
+      if (loadProgress >= 100) {
+        loadProgress = 100;
+        loaderFill.style.width = '100%';
+        clearInterval(loadInterval);
+        setTimeout(() => {
+          loader.classList.add('hidden');
+          animate();
+        }, 500);
+      } else {
+        loaderFill.style.width = `${loadProgress}%`;
+      }
+    }, 200);
+
+    // ============================================
+    // REDUCED MOTION CHECK
+    // ============================================
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      loader.classList.add('hidden');
+      canvas.style.display = 'none';
+    }
+  </script>
+</body>
+</html>
